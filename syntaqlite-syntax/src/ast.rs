@@ -341,6 +341,8 @@ pub(crate) unsafe trait ArenaNode {
 
 #[cfg(feature = "serde")]
 mod serde_impl {
+    use std::borrow::Cow;
+
     use super::{AnyNode, FieldValue, GrammarNodeType};
     use crate::dialect::{FieldKind, FieldMeta};
     use crate::parser::AnyParsedStatement;
@@ -417,13 +419,17 @@ mod serde_impl {
                         }
                     }
                 }
-                // Span: authored text slice of the source, or null when empty.
                 (FieldKind::Span, FieldValue::Span(span)) => {
-                    let (text, _) = self.stmt.span_text(span);
+                    // Quote metadata belongs to the token after macro expansion.
+                    let text = if span.is_quoted() {
+                        self.stmt.span_ident_text(span)
+                    } else {
+                        Cow::Borrowed(self.stmt.span_text(span).0)
+                    };
                     if text.is_empty() {
                         serializer.serialize_none()
                     } else {
-                        serializer.serialize_str(text)
+                        serializer.serialize_str(&text)
                     }
                 }
                 // Bool: plain boolean.
